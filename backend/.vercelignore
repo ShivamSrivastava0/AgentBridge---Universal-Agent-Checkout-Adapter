@@ -1,0 +1,6 @@
+.data
+dist
+.env
+.env.*
+!.env.example
+coverage

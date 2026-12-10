@@ -2,6 +2,9 @@
 
 **One checkout for every AI agent, with cryptographic spending mandates so agents can buy for you without getting your wallet.**
 
+> **Live demo:** https://agentbridge-console.vercel.app (sign in with the demo **Store owner** button, or `owner@northstar.demo` / `agentbridge-demo`) · **API:** https://agentbridge-api.vercel.app/.well-known/agentbridge.json
+> The demo runs on an in-memory database until Neon is attached, so data resets when the API instance restarts.
+
 ChatGPT, Claude and Gemini each speak a different commerce protocol (ACP, MCP, AP2). AgentBridge lets a merchant integrate **once** and accept orders from all three. Every order, whatever protocol it arrives on, goes through the same core:
 
 1. **Price** the cart from the merchant's catalog (agent-supplied prices are never trusted).

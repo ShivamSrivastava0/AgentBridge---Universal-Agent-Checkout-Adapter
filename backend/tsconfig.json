@@ -5,7 +5,6 @@
     "moduleResolution": "nodenext",
     "rootDir": ".",
     "outDir": "dist",
-    "types": ["node"],
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
