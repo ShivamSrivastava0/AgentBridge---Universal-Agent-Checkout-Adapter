@@ -1,33 +1,40 @@
-import { createApp, createContext, seed } from './app.js';
+/**
+ * Serverless entry point (Vercel Functions with Fluid compute).
+ *
+ * Vercel imports this module and routes every request to the default-exported
+ * Express app. The real app is built once per instance (migrations, signing
+ * key, demo seed) and reused by later requests on the same instance.
+ * For a long-running local server, see local.ts.
+ */
+import express, { type Express } from 'express';
+import { createApp, createContext, seed } from './bootstrap.js';
 import { env } from './config/env.js';
 import { logger } from './lib/logger.js';
-import { expireStaleOrders } from './services/orders.js';
 
-async function main() {
-  const ctx = await createContext();
-  if (env.SEED_DEMO_DATA) await seed(ctx);
+let ready: Promise<Express> | null = null;
 
-  const app = createApp(ctx);
-  const server = app.listen(env.PORT, () => {
-    logger.info({ port: env.PORT, db: ctx.db.kind, payments: ctx.payments.mode }, `AgentBridge API listening on ${env.PUBLIC_API_URL}`);
+function getApp(): Promise<Express> {
+  ready ??= (async () => {
+    const ctx = await createContext();
+    if (env.SEED_DEMO_DATA) await seed(ctx);
+    logger.info({ db: ctx.db.kind, payments: ctx.payments.mode }, 'AgentBridge API ready');
+    return createApp(ctx);
+  })().catch((err) => {
+    ready = null; // let the next request retry instead of failing forever
+    throw err;
   });
-
-  const sweeper = setInterval(() => {
-    expireStaleOrders(ctx).catch((err) => logger.error({ err }, 'expiry sweep failed'));
-  }, 60_000);
-
-  const shutdown = async (signal: string) => {
-    logger.info({ signal }, 'shutting down');
-    clearInterval(sweeper);
-    server.close();
-    await ctx.db.close();
-    process.exit(0);
-  };
-  process.on('SIGINT', () => void shutdown('SIGINT'));
-  process.on('SIGTERM', () => void shutdown('SIGTERM'));
+  return ready;
 }
 
-main().catch((err) => {
-  logger.fatal({ err }, 'failed to start');
-  process.exit(1);
+const app = express();
+app.use((req, res, next) => {
+  getApp().then(
+    (inner) => inner(req, res, next),
+    (err) => {
+      logger.error({ err }, 'startup failed');
+      res.status(503).json({ error: { code: 'unavailable', message: 'Service is starting up or misconfigured' } });
+    },
+  );
 });
+
+export default app;

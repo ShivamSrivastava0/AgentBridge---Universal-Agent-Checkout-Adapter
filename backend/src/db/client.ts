@@ -101,7 +101,9 @@ export async function createDatabase(opts: { url?: string | undefined; dataDir?:
     return new PgDatabase(pool);
   }
 
-  const dataDir = opts.dataDir ?? env.PGLITE_DATA_DIR;
+  // Serverless file systems are read-only outside /tmp, so production without
+  // DATABASE_URL (explicitly allowed) runs an in-memory demo database.
+  const dataDir = opts.dataDir ?? (env.NODE_ENV === 'production' ? 'memory://' : env.PGLITE_DATA_DIR);
   if (dataDir.startsWith('memory://')) {
     return new PgliteDatabase(await PGlite.create());
   }

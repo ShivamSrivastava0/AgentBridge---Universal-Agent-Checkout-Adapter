@@ -114,6 +114,6 @@ export async function revokeMandate(ctx: AppContext, id: string) {
     [id, ctx.merchantId],
   );
   if (rows.length === 0) throw new AppError('invalid_state', 'Mandate not found or already revoked');
-  ctx.events.publish({ type: 'mandate.revoked', data: { mandate_id: id } });
+  await ctx.events.publish({ type: 'mandate.revoked', data: { mandate_id: id } });
   return getMandate(ctx, id);
 }

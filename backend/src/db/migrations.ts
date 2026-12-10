@@ -158,7 +158,46 @@ const MIGRATIONS: { id: string; sql: string }[] = [
       );
     `,
   },
+  {
+    id: '002_activity_log',
+    sql: /* sql */ `
+      -- Durable event feed for live updates across serverless instances.
+      CREATE TABLE activity_log (
+        id          BIGSERIAL PRIMARY KEY,
+        type        TEXT NOT NULL,
+        order_id    TEXT,
+        status      TEXT,
+        protocol    TEXT,
+        data        JSONB NOT NULL DEFAULT '{}'::jsonb,
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+    `,
+  },
+  {
+    id: '003_shopper_wallet',
+    sql: /* sql */ `
+      -- Public keys of shopper devices. The private key never leaves the
+      -- shopper's browser; the server can verify but never sign as them.
+      CREATE TABLE shopper_keys (
+        kid         TEXT PRIMARY KEY,
+        subject     TEXT NOT NULL,
+        public_jwk  JSONB NOT NULL,
+        label       TEXT NOT NULL DEFAULT 'This device',
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+        revoked_at  TIMESTAMPTZ
+      );
+      CREATE INDEX shopper_keys_subject_idx ON shopper_keys (subject);
+
+      -- Who signed a mandate: the store's wallet key, or the shopper's own device.
+      ALTER TABLE mandates ADD COLUMN issuer TEXT NOT NULL DEFAULT 'store' CHECK (issuer IN ('store', 'shopper'));
+      ALTER TABLE mandates ADD COLUMN signer_kid TEXT;
+      ALTER TABLE mandates ADD COLUMN paused_at TIMESTAMPTZ;
+    `,
+  },
 ];
+
+/** Arbitrary constant: serialises migrations when several instances cold-start at once. */
+const MIGRATION_LOCK = 7_342_001;
 
 export async function migrate(db: Database): Promise<void> {
   await db.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -169,6 +208,9 @@ export async function migrate(db: Database): Promise<void> {
   for (const m of MIGRATIONS) {
     if (applied.has(m.id)) continue;
     await db.tx(async (q) => {
+      await q.query('SELECT pg_advisory_xact_lock($1)', [MIGRATION_LOCK]);
+      const [done] = await q.query('SELECT 1 FROM schema_migrations WHERE id = $1', [m.id]);
+      if (done) return; // another instance applied it while we waited
       await q.exec(m.sql);
       await q.query('INSERT INTO schema_migrations (id) VALUES ($1)', [m.id]);
     });

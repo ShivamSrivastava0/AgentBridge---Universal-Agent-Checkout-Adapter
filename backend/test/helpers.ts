@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { createApp, createContext, seed } from '../src/app.js';
+import { createApp, createContext, seed } from '../src/bootstrap.js';
 import type { AppContext } from '../src/context.js';
 import { createDatabase } from '../src/db/client.js';
 import { orderAccessToken } from '../src/services/orders.js';

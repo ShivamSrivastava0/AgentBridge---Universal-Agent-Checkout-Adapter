@@ -28,7 +28,7 @@ export async function createContext(overrides: Partial<AppContext> & { db?: Data
       : new SimulatedPayments());
   return {
     db,
-    events: overrides.events ?? new EventBus(),
+    events: overrides.events ?? new EventBus(db),
     payments,
     merchantId: overrides.merchantId ?? DEFAULT_MERCHANT_ID,
     approvalTtlMinutes: overrides.approvalTtlMinutes ?? env.ORDER_APPROVAL_TTL_MINUTES,
@@ -44,6 +44,11 @@ export async function createContext(overrides: Partial<AppContext> & { db?: Data
 
 /** Seeds with simulated payments so demo history never creates real gateway orders. */
 export async function seed(ctx: AppContext) {
+  // Exactly one instance seeds, even when several cold-start at once.
+  const claimed = await ctx.db.query(
+    `INSERT INTO schema_migrations (id) VALUES ('seed_demo_v1') ON CONFLICT (id) DO NOTHING RETURNING id`,
+  );
+  if (claimed.length === 0) return;
   await seedDemo({ ...ctx, payments: new SimulatedPayments() });
 }
 

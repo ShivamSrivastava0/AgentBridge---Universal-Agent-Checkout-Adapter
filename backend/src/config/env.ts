@@ -14,6 +14,8 @@ const EnvSchema = z.object({
   DATABASE_URL: z.string().optional(),
   /** Directory for embedded Postgres data, or "memory://" for an in-memory database. */
   PGLITE_DATA_DIR: z.string().default('./.data/pg'),
+  /** Production only: allow an in-memory database when DATABASE_URL is missing (data resets on cold start). */
+  ALLOW_EPHEMERAL_DB: bool.default(false),
 
   PUBLIC_API_URL: z.string().url().default('http://localhost:3001'),
   PUBLIC_APP_URL: z.string().url().default('http://localhost:3000'),
@@ -59,6 +61,7 @@ function loadEnv(): Env {
     if (env.ADMIN_API_KEY.startsWith('dev_')) throw new Error('ADMIN_API_KEY must be set in production');
     if (env.APP_SECRET.startsWith('dev_')) throw new Error('APP_SECRET must be set in production');
     if (!env.MANDATE_SIGNING_JWK) throw new Error('MANDATE_SIGNING_JWK must be set in production');
+    if (!env.DATABASE_URL && !env.ALLOW_EPHEMERAL_DB) throw new Error('DATABASE_URL must be set in production');
   }
   return env;
 }
