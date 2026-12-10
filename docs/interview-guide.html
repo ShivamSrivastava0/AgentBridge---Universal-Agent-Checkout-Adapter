@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>AgentBridge: Interview Guide</title>
+<style>
+@page { size: A4; margin: 16mm 15mm; }
+body { font-family: "Segoe UI", system-ui, sans-serif; color: #17201b; font-size: 10.6pt; line-height: 1.5; }
+h1 { font-size: 24pt; margin: 0 0 4px; color: #1f6b52; letter-spacing: -.5px; }
+h2 { font-size: 14.5pt; color: #1f6b52; border-bottom: 2px solid #e5f1ea; padding-bottom: 3px; margin: 20px 0 8px; page-break-after: avoid; }
+h3 { font-size: 11.5pt; margin: 12px 0 4px; page-break-after: avoid; }
+p, li { margin: 3px 0; }
+ul, ol { padding-left: 20px; margin: 4px 0; }
+code, pre { font-family: Consolas, monospace; font-size: 9pt; background: #f3f2ec; border-radius: 4px; }
+code { padding: 0 4px; }
+pre { padding: 8px 10px; white-space: pre-wrap; page-break-inside: avoid; }
+table { width: 100%; border-collapse: collapse; margin: 6px 0; font-size: 9.6pt; page-break-inside: avoid; }
+th, td { border: 1px solid #e2e0d8; padding: 5px 7px; text-align: left; vertical-align: top; }
+th { background: #eef5f0; }
+.sub { color: #5d665f; font-size: 11pt; margin-bottom: 10px; }
+.box { background: #f4f8f5; border-left: 4px solid #1f6b52; padding: 8px 12px; margin: 8px 0; page-break-inside: avoid; }
+.warn { background: #fbf3e4; border-left-color: #b7791f; }
+.qa dt { font-weight: 700; margin-top: 9px; page-break-after: avoid; }
+.qa dd { margin: 2px 0 0 0; page-break-inside: avoid; }
+.cover { text-align: center; padding: 40px 0 20px; }
+.pill { display: inline-block; background: #e5f1ea; color: #1f6b52; border-radius: 12px; padding: 1px 9px; font-size: 9pt; font-weight: 600; margin: 2px; }
+.break { page-break-before: always; }
+</style></head><body>
+
+<div class="cover">
+<h1>AgentBridge</h1>
+<div class="sub">One checkout for every AI agent: spending rules shoppers control, every decision explained, every purchase provable.</div>
+<div><span class="pill">Node.js · TypeScript · Express</span><span class="pill">PostgreSQL</span><span class="pill">Next.js 16 · React 19</span><span class="pill">MCP · ACP · AP2</span><span class="pill">ES256 / JWS</span><span class="pill">Razorpay</span><span class="pill">Vercel-ready</span></div>
+<p style="margin-top:14px">Interview preparation guide: what it is, how it works, why it's built this way, and how to defend it.</p>
+</div>
+
+<h2>1. The 30-second pitch</h2>
+<div class="box">AI assistants (ChatGPT, Claude, Gemini) can now shop, but each speaks a different checkout protocol (ACP, MCP, AP2), and nobody trusts an AI with their wallet. AgentBridge lets a store integrate <b>once</b> and accept orders from all three. Every order goes through one policy engine that checks a <b>cryptographically signed spending rule</b> from the shopper. Repeat groceries get bought automatically. New or taste-driven items (like shoes) need the shopper's tap. Anything against the rules (over budget, peanuts for an allergic household) is blocked by the server, not just by a prompt. Every decision is explained, and every order can export a <b>signed evidence pack</b> to win disputes.</div>
+
+<h2>2. The problem, and the "shoes" answer</h2>
+<p><b>Problem 1: fragmentation.</b> OpenAI/Stripe use ACP (checkout sessions), Anthropic's ecosystem uses MCP (tools), and Google uses AP2 (signed mandates). A merchant shouldn't build three integrations.</p>
+<p><b>Problem 2: trust.</b> "Buy me shoes under ₹5,000" could buy shoes the user hates. Groceries are mostly repeats and low-risk. So the agent's freedom must depend on <i>how risky and how subjective</i> a purchase is:</p>
+<table><tr><th>Autonomy level</th><th>Example</th><th>What the agent may do</th></tr>
+<tr><td><code>auto</code></td><td>Milk, atta you've bought before</td><td>Buy within budget, no human needed</td></tr>
+<tr><td><code>confirm</code></td><td>OTC medicine, baby items</td><td>Build the cart; the shopper taps approve</td></tr>
+<tr><td><code>shortlist</code></td><td>Shoes, clothes, electronics</td><td>Only suggest; the shopper picks</td></tr>
+<tr><td><code>block</code></td><td>Anything ruled out</td><td>Never</td></tr></table>
+<p>On top of that: never-bought items always need approval, health tags (<code>contains:peanuts</code>) are hard blocks, and risk rules (large orders, ordering too fast, odd quantities) send orders to merchant review.</p>
+
+<h2>3. Architecture</h2>
+<pre>
+ ChatGPT --ACP--+                          +-- Policy engine (pure function, explains every rule)
+ Claude  --MCP--+--> Protocol adapters ----+-- Mandate verification (ES256 JWT, public JWKS)
+ Gemini  --AP2--+   (translate only)       +-- Risk rules (value, velocity, quantity)
+                           |
+                 Core checkout: ONE code path
+     price from DB -> verify mandate -> lock budget -> decide -> reserve stock -> audit log
+                           |
+        +------------------+----------------------+----------------------+
+   Cart mandate       Razorpay / simulator     activity_log feed      Evidence pack
+ (sha256-bound,      + verified webhooks       -> live console        (signed JSON)
+  single-use jti)
+</pre>
+<table><tr><th>Part</th><th>Where</th><th>Responsibility</th></tr>
+<tr><td>Protocol adapters</td><td><code>backend/src/protocols/</code></td><td>ACP checkout sessions; MCP server over Streamable HTTP (+ stdio bridge for Claude Desktop); AP2 verify/checkout</td></tr>
+<tr><td>Core checkout</td><td><code>services/orders.ts</code></td><td>placeOrder, approve/decline, merchant review, settle, expire</td></tr>
+<tr><td>Trust layer</td><td><code>trust/</code></td><td>Policy engine, ES256 keys, intent and cart mandates</td></tr>
+<tr><td>Evidence</td><td><code>services/evidence.ts</code></td><td>Signed dispute pack per order</td></tr>
+<tr><td>Data</td><td><code>db/</code></td><td>Postgres (node-postgres) or embedded PGlite locally; versioned migrations</td></tr>
+<tr><td>Console</td><td><code>dashboard/</code></td><td>Next.js: Home, Orders, Needs attention, Spending rules, Products, Try it live, Connect agents, shopper page, login</td></tr></table>
+
+<h2>4. Life of one order (walk through this in interviews)</h2>
+<ol>
+<li><b>The agent calls its protocol</b> (e.g. MCP tool <code>checkout</code>) with items and, optionally, the shopper's mandate token. It authenticates with its own API key (stored as a sha256 hash).</li>
+<li><b>Idempotency.</b> If <code>(agent, idempotency_key)</code> already exists, the same order is returned. A unique constraint handles races.</li>
+<li><b>Verify the mandate</b> (signature, issuer, audience = merchant, expiry, <code>typ</code>) <i>before</i> touching the DB.</li>
+<li><b>Transaction:</b> lock the mandate row (<code>SELECT … FOR UPDATE</code>) so parallel orders can't overspend, then price the cart from the DB with products row-locked. Agent prices are never trusted.</li>
+<li><b>Policy engine</b> (pure function) returns <code>approve | needs_approval | review | block</code> plus a check list. Precedence: block &gt; review &gt; ask user &gt; pass.</li>
+<li><b>Reserve stock</b> atomically: <code>UPDATE … SET stock = stock - n WHERE stock &gt;= n</code>. Blocked orders reserve nothing.</li>
+<li><b>Write</b> the order, line items and audit events, then publish to the activity feed.</li>
+<li>If approved, <b>sign a cart mandate</b> (ES256, single-use <code>jti</code>, bound to the sha256 of the exact cart) and create the payment. Needs-approval orders return an <code>approval_url</code> for the shopper.</li>
+<li><b>Settlement</b> recomputes the cart hash from stored items, verifies the cart mandate, and inserts the <code>jti</code> into <code>used_cart_mandates</code>. A tampered cart or a replayed mandate is refused.</li>
+</ol>
+
+<h2>5. Security and cryptography</h2>
+<ul>
+<li><b>ES256 (ECDSA P-256) JWTs.</b> Asymmetric: only the private key can sign; anyone can verify using <code>/.well-known/jwks.json</code>. The original prototype had a hardcoded HS256 secret and a public "mint a mandate" endpoint, so anyone could forge one. That's fixed.</li>
+<li><b>Two mandate types</b> (modelled on AP2). The <i>intent mandate</i> is the standing rule (budget, per-order cap, category autonomy, blocked tags, expiry). The <i>cart mandate</i> approves one exact cart and is used once.</li>
+<li><b>Tamper evidence.</b> The signed limits live in the token, so changing one byte breaks the signature. Revocation and spend live in the DB.</li>
+<li><b>Webhooks.</b> The Razorpay HMAC is verified over the <i>raw</i> body with constant-time compare, and duplicate events are dropped by event id.</li>
+<li><b>Secrets server-side.</b> The browser never sees admin or agent keys; Next.js route handlers proxy and add them.</li>
+<li><b>Console auth.</b> HS256 session cookie (HttpOnly, SameSite=Lax), checked in <code>proxy.ts</code>. <i>Owner</i> vs read-only <i>analyst</i> roles are enforced in the API proxy, not just hidden in the UI.</li>
+<li><b>Shopper links</b> use an HMAC-derived per-order capability token, so shoppers don't need an account.</li>
+</ul>
+
+<h2>6. Scale and serverless design</h2>
+<ul>
+<li><b>Live updates:</b> a cursor-based change feed (<code>GET /admin/feed?after=id</code>) over an append-only <code>activity_log</code>. It started as in-memory SSE, but serverless instances don't share memory and long connections get cut, so any instance can now answer any poll. The client polls every 2.5 s, pauses when the tab is hidden, and backs off on errors.</li>
+<li><b>Cold starts:</b> migrations run under a Postgres advisory lock, and the demo seed is claimed once with <code>INSERT … ON CONFLICT DO NOTHING RETURNING</code>.</li>
+<li><b>No background timers on serverless:</b> approval expiry is triggered (throttled) by feed polls. Locally, a 60 s interval does it.</li>
+<li><b>Money</b> is integer paise everywhere, never floats.</li>
+</ul>
+
+<h2>7. Dispute evidence pack</h2>
+<p>Agent purchases create a new chargeback problem: "my agent did it, not me". For any order, AgentBridge exports JSON containing the intent and cart mandates with signature results, the recomputed cart hash versus the signed one, every rule result, the timeline, a plain-English narrative, and the JWKS needed to re-verify. The pack is signed with a detached ES256 JWS, so editing it breaks the signature. Verdicts: <i>signatures valid · cart unchanged · within limits · shopper authorised</i>.</p>
+
+<h2>8. Testing and quality</h2>
+<ul>
+<li><b>38 Vitest tests</b> against a real Postgres (PGlite in memory), not mocks. They cover: policy rules, all 3 protocols, a forged token, a tampered cart, mandate replay, concurrent budget overspend (two parallel orders, only one passes), merchant review, expiry and stock release, webhook signatures and duplicates, evidence packs and the change feed.</li>
+<li>Strict TypeScript, Zod validation on every input, and pino logs to stderr (stdout is reserved for MCP stdio).</li>
+<li>GitHub Actions CI runs typecheck, tests and the build for both apps.</li>
+</ul>
+
+<h2>9. Honest limitations (say these before they're asked)</h2>
+<div class="box warn"><ul>
+<li><b>The merchant console currently issues mandates, standing in for the shopper's wallet.</b> Next step: shopper-held device keys (WebAuthn passkeys), so the merchant can only verify.</li>
+<li>Protocol adapters follow each spec's model but aren't conformance-tested against the official schemas. Google's UCP isn't supported yet.</li>
+<li>Autonomous capture is simulated. Live Razorpay needs tokenised recurring mandates.</li>
+<li>Single merchant; the schema is already keyed by <code>merchant_id</code> for multi-tenancy.</li>
+<li>The agent rate limit is per instance (in memory). Production would use Redis or the gateway.</li>
+<li>No browser end-to-end (Playwright) tests yet; API flows are covered.</li>
+</ul></div>
+
+<h2 class="break">10. Likely interview questions, with answers</h2>
+<dl class="qa">
+<dt>Why one code path instead of three integrations?</dt><dd>Pricing, policy, stock and settlement are where bugs and fraud live. Adapters only translate shapes, so a fix or a new rule applies to every protocol at once and is tested once.</dd>
+<dt>Why ES256 and not HS256?</dt><dd>With HS256, whoever verifies can also forge. With ES256, verifiers only need the public key from the JWKS endpoint, so other platforms can check our mandates without being able to create them.</dd>
+<dt>How do you stop two orders spending the same budget?</dt><dd>The mandate row is locked with <code>SELECT … FOR UPDATE</code> inside the checkout transaction, and spend is summed inside that lock. There's a test that fires two orders in parallel against a ₹500 budget: one is paid, one is blocked.</dd>
+<dt>How do you prevent overselling?</dt><dd>A conditional atomic update, <code>UPDATE products SET stock = stock - n WHERE id = $1 AND stock &gt;= n</code>, inside the transaction. Zero rows updated means out of stock. Rejected or expired orders release their stock.</dd>
+<dt>What if someone changes the cart after approval?</dt><dd>The cart mandate signs the sha256 of the canonical cart. At settlement we recompute the hash from stored line items; any difference fails the payment.</dd>
+<dt>Replay attacks?</dt><dd>Each cart mandate has a unique <code>jti</code>, recorded in <code>used_cart_mandates</code> (primary key) at settlement. A second use is refused.</dd>
+<dt>Retries and duplicate requests?</dt><dd>Idempotency keys are unique per agent, ACP sessions complete once, settlement is idempotent for the same payment id, and webhooks are de-duplicated by event id.</dd>
+<dt>Why not let the LLM enforce the rules?</dt><dd>Prompts can be injected or ignored. The rules live server-side in signed data, so even a hijacked agent can't buy peanuts or exceed the budget.</dd>
+<dt>Why polling instead of WebSockets or SSE?</dt><dd>On serverless, instances are short-lived and don't share memory. A cursor over a durable log is simple and correct across instances, and it recovers on its own after disconnects. At larger scale I'd move to Postgres LISTEN/NOTIFY or a managed pub/sub.</dd>
+<dt>How would you scale it?</dt><dd>The API is stateless, so add instances. Add Postgres read replicas for the console, a shared rate limiter, a queue for webhook retries and expiry, and per-merchant partitioning.</dd>
+<dt>What was the hardest bug?</dt><dd>In the original prototype, the velocity check compared ISO timestamps (with "T") to SQLite timestamps (with a space) as strings, so it never fired on the same day. Also, SQL logging to stdout silently corrupted the MCP stdio JSON-RPC stream.</dd>
+<dt>Why PGlite?</dt><dd>It's real Postgres compiled to WebAssembly, so local dev and tests need no install yet run the exact same SQL as production Postgres (Neon).</dd>
+<dt>What would you build next?</dt><dd>Shopper-held passkey keys, a live Claude agent demo, verified-agent badges (Web Bot Auth), intent-mismatch detection, and a UCP adapter.</dd>
+</dl>
+
+<h2>11. Resume bullets (all defensible)</h2>
+<ul>
+<li>Engineered a protocol-agnostic commerce core in Node.js/TypeScript with adapters for ACP, MCP (Streamable HTTP) and AP2, so merchants integrate once instead of three times.</li>
+<li>Designed a PostgreSQL-backed trust layer that verifies ES256-signed agent mandates bound to sha256 cart hashes, with replay protection, per-category autonomy levels and velocity checks, blocking anomalous orders before Razorpay settlement.</li>
+<li>Built a real-time Next.js merchant console with role-based access, a serverless-safe change feed and signed dispute-evidence exports, covered by 38 integration tests in CI.</li>
+</ul>
+
+<h2>12. Demo script (2 minutes)</h2>
+<ol>
+<li>Log in as <b>owner@northstar.demo / agentbridge-demo</b>. Home shows the pipeline and live numbers.</li>
+<li><b>Try it live → Weekly restock:</b> Claude, via MCP, gets it bought automatically.</li>
+<li><b>“Buy me running shoes”:</b> Gemini via AP2 can only suggest. This is the shoe answer.</li>
+<li><b>Allergy protection:</b> blocked by the server. <b>Tampered permission:</b> the signature fails.</li>
+<li><b>Big purchase</b> lands in <b>Needs attention</b>. Approve it there.</li>
+<li>Open any order → <b>evidence pack</b>: show the four verdicts and the download.</li>
+<li>Log in as the analyst and show that changes are refused (403).</li>
+</ol>
+
+<h2>13. Run it</h2>
+<pre>cd backend &amp;&amp; npm install &amp;&amp; npm run dev       # API on :3001 (embedded Postgres, auto-seeded)
+cd dashboard &amp;&amp; npm install &amp;&amp; npm run dev     # console on :3000
+cd backend &amp;&amp; npm test                          # 38 tests</pre>
+
+<h2>Glossary</h2>
+<table>
+<tr><td><b>MCP</b></td><td>Model Context Protocol: lets an LLM call tools (here: search, quote, checkout).</td></tr>
+<tr><td><b>ACP</b></td><td>Agentic Commerce Protocol (OpenAI/Stripe): checkout sessions plus a product feed.</td></tr>
+<tr><td><b>AP2</b></td><td>Agent Payments Protocol (Google): purchases authorised by signed intent and cart mandates.</td></tr>
+<tr><td><b>JWT / JWS</b></td><td>A signed token, or a signed payload. ES256 means an ECDSA P-256 signature.</td></tr>
+<tr><td><b>JWKS</b></td><td>A JSON document publishing the public keys used to verify signatures.</td></tr>
+<tr><td><b>jti</b></td><td>A token's unique ID, used here for replay protection.</td></tr>
+<tr><td><b>Idempotency</b></td><td>Retrying the same request has the same effect as sending it once.</td></tr>
+<tr><td><b>Advisory lock</b></td><td>A Postgres application-level lock, used here to serialise migrations.</td></tr>
+</table>
+</body></html>
