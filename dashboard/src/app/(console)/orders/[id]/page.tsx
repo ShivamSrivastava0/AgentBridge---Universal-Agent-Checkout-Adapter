@@ -5,6 +5,7 @@ import { ArrowLeft, Bot, CircleCheck, CreditCard, ExternalLink, Hand, ListChecks
 import Link from 'next/link';
 import { use } from 'react';
 import { AgentAvatar, CategoryIcon, OutcomePill, StatusPill } from '@/components/icons';
+import { EvidencePanel } from '@/components/EvidencePanel';
 import { ReviewBar } from '@/components/ReviewBar';
 import { Card, CopyButton, DecisionChecklist, Disclosure, ErrorState, Reveal, Skeleton, Term, Timeline } from '@/components/ui';
 import { useAdmin, useLiveReload } from '@/lib/api';
@@ -118,6 +119,7 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
               <dd>{order.paid_at ? `Paid ${formatDateTime(order.paid_at)}` : order.payment_ref ? 'Payment started' : 'Not started'}</dd>
             </dl>
           </Card>
+          <EvidencePanel key={`${order.id}:${order.status}`} orderId={order.id} />
           <Card title="History">
             <Timeline events={events} />
           </Card>

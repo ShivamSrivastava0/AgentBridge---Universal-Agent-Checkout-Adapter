@@ -5,6 +5,7 @@ import { ORDER_STATUSES, PROTOCOLS } from '../domain/types.js';
 import { notFound } from '../lib/errors.js';
 import { listAgents } from '../services/agents.js';
 import { searchProducts } from '../services/catalog.js';
+import { buildEvidencePack, signEvidencePack } from '../services/evidence.js';
 import { CreateMandateInput, createMandate, listMandates, revokeMandate } from '../services/mandates.js';
 import { getOrderEvents, getOrderWithItems, orderLink, reviewOrder } from '../services/orders.js';
 import { getStats } from '../services/stats.js';
@@ -83,6 +84,13 @@ export function adminRouter(ctx: AppContext): Router {
       mandate: mandate ?? null,
       shopper_link: orderLink(ctx, order.id),
     });
+  });
+
+  /** Signed dispute evidence pack. `?download=1` serves it as a file. */
+  r.get('/orders/:id/evidence', async (req, res) => {
+    const signed = await signEvidencePack(await buildEvidencePack(ctx, req.params.id));
+    if (req.query.download) res.attachment(`evidence-${signed.pack.order.id}.json`);
+    res.set('Cache-Control', 'no-store').json(signed);
   });
 
   r.post('/orders/:id/review', async (req, res) => {

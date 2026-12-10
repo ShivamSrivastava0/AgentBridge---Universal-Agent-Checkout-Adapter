@@ -13,7 +13,8 @@ import {
   ScanEye,
   ShieldAlert,
   ShoppingBasket,
-  Sparkles,
+  Compass,
+  MousePointerClick,
   Trash2,
   User,
   type LucideIcon,
@@ -66,7 +67,7 @@ const SCENARIOS: Scenario[] = [
     title: 'Trying something new',
     prompt: 'Get milk, and some paneer for dinner tonight.',
     expect: 'Asks the shopper (never bought paneer)',
-    icon: Sparkles,
+    icon: Compass,
     agent: 'chatgpt',
     permission: 'rule',
     items: [
@@ -309,7 +310,7 @@ export default function TryPage() {
           {!current ? (
             <div className="stage-empty">
               <motion.div className="stage-empty-art" animate={{ y: [0, -6, 0] }} transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}>
-                <Sparkles size={34} />
+                <MousePointerClick size={30} strokeWidth={1.6} />
               </motion.div>
               <strong>Pick a situation on the left</strong>
               <span>You’ll see the shopper’s request, the agent’s order, every rule AgentBridge checks, and the final decision.</span>

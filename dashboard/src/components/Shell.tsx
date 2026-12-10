@@ -21,6 +21,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react
 import { useAdmin, useLiveReload, useLiveStatus } from '@/lib/api';
 import type { Stats } from '@/lib/types';
 import { markVisited } from './GettingStarted';
+import { LogoMark, Wordmark } from './Logo';
 import { LiveToasts } from './Toasts';
 
 interface NavItem {
@@ -67,6 +68,7 @@ export function Shell({ children }: { children: ReactNode }) {
   useLiveReload(reload);
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => markVisited(section), [section]);
+  useCardSpotlight();
   const attention = (stats?.totals.in_review ?? 0) + (stats?.totals.pending_approval ?? 0);
 
   // Close the mobile menu after navigating.
@@ -135,8 +137,6 @@ export function Shell({ children }: { children: ReactNode }) {
             <Menu size={20} />
           </button>
           <div className="crumbs">
-            <span className="crumb-store">Northstar Essentials</span>
-            <span className="crumb-sep">/</span>
             <strong>{current?.label ?? 'Order'}</strong>
           </div>
           <div className="topbar-right">
@@ -148,7 +148,13 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         </header>
         <main className="content">
-          <motion.div key={section} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}>
+          <motion.div
+            key={section}
+            initial={{ opacity: 0, y: 14, filter: 'blur(6px)' }}
+            // Clear the filter once settled: even blur(0) would trap position:fixed modals inside this div.
+            animate={{ opacity: 1, y: 0, filter: 'blur(0px)', transitionEnd: { filter: 'none' } }}
+            transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+          >
             {children}
           </motion.div>
         </main>
@@ -161,15 +167,10 @@ export function Shell({ children }: { children: ReactNode }) {
 function Brand() {
   return (
     <Link className="brand" href="/">
-      <span className="brand-mark" aria-hidden="true">
-        <span />
-        <span />
-        <span />
-        <span />
-      </span>
+      <LogoMark size={34} />
       <span className="brand-text">
-        <strong>AgentBridge</strong>
-        <small>Northstar Essentials</small>
+        <Wordmark />
+        <small>Checkout for AI agents</small>
       </span>
     </Link>
   );
@@ -185,6 +186,29 @@ function StatusCard({ live, mode }: { live: string; mode?: string }) {
       </span>
     </div>
   );
+}
+
+/** Feeds the cursor position to whichever card is under it, for the edge light in CSS. */
+function useCardSpotlight() {
+  useEffect(() => {
+    if (window.matchMedia('(pointer: coarse), (prefers-reduced-motion: reduce)').matches) return;
+    let frame = 0;
+    const onMove = (e: PointerEvent) => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const card = (e.target as Element | null)?.closest?.('.card') as HTMLElement | null;
+        if (!card) return;
+        const r = card.getBoundingClientRect();
+        card.style.setProperty('--mx', `${e.clientX - r.left}px`);
+        card.style.setProperty('--my', `${e.clientY - r.top}px`);
+      });
+    };
+    document.addEventListener('pointermove', onMove, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('pointermove', onMove);
+    };
+  }, []);
 }
 
 // ── Theme ──────────────────────────────────────────────────────────────

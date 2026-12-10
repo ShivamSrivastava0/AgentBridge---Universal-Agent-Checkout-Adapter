@@ -1,22 +1,23 @@
 'use client';
 
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight, Bell, Boxes, ShieldCheck, Sparkles, TrendingUp, Wallet, Zap } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Bell, Boxes } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback } from 'react';
 import { AreaChart, Donut } from '@/components/charts';
 import { GettingStarted } from '@/components/GettingStarted';
 import { AgentAvatar, StatusPill } from '@/components/icons';
-import { AnimatedNumber } from '@/components/motion';
+import { BridgeDiagram } from '@/components/BridgeHero';
+import { Magnetic, RollingNumber, ease } from '@/components/motion';
 import { Pipeline } from '@/components/Pipeline';
-import { Card, EmptyState, ErrorState, PageHeader, Reveal, Skeleton, Term } from '@/components/ui';
+import { Card, EmptyState, ErrorState, Reveal, Skeleton, Term } from '@/components/ui';
 import { useAdmin, useLiveReload } from '@/lib/api';
 import { GLOSSARY, PROTOCOL_META, formatPaise, formatPaiseShort, timeAgo } from '@/lib/format';
 import type { OrderListItem, Stats } from '@/lib/types';
 
 export default function HomePage() {
   const stats = useAdmin<Stats>('/stats');
-  const recent = useAdmin<{ orders: OrderListItem[] }>('/orders?limit=7');
+  const recent = useAdmin<{ orders: OrderListItem[] }>('/orders?limit=6');
   useLiveReload(() => {
     stats.reload();
     recent.reload();
@@ -34,32 +35,77 @@ export default function HomePage() {
 
   return (
     <>
-      <PageHeader
-        title="Welcome back"
-        description="AI assistants shop at your store through AgentBridge. Here’s what they bought, what was stopped, and what needs you."
-        actions={
-          <Link className="btn btn-primary" href="/try">
-            <Sparkles size={16} /> Watch an agent shop
-          </Link>
-        }
-      />
+      {/* ── 1. The product in one picture, with the plain facts beside it ── */}
+      <section className="card bridge-hero">
+        <div className="bh-text">
+          <motion.span className="bh-kicker" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5 }}>
+            <span className="pulse-dot" /> Live{s ? ` · ${s.payments_mode === 'razorpay' ? 'Razorpay test mode' : 'test payments'}` : ''}
+          </motion.span>
+          <motion.h1 className="bh-title" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, delay: 0.1, ease }}>
+            {t ? (
+              <>
+                Agents placed <RollingNumber value={t.orders} /> order{t.orders === 1 ? '' : 's'}.
+                <br />
+                <span className="bh-title-soft">
+                  Your rules stopped <RollingNumber value={t.blocked} />.
+                </span>
+              </>
+            ) : (
+              'Loading your store…'
+            )}
+          </motion.h1>
+          <motion.p className="bh-lede" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, delay: 0.25, ease }}>
+            ChatGPT, Claude and Gemini can shop here.{' '}
+            {attention > 0 ? (
+              <Link href="/attention" className="bh-link">
+                {attention} {attention === 1 ? 'order is' : 'orders are'} waiting on a decision <ArrowUpRight size={15} />
+              </Link>
+            ) : (
+              'Nothing is waiting on you.'
+            )}
+          </motion.p>
+          <motion.div className="hero-actions" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, delay: 0.4, ease }}>
+            <Magnetic>
+              <Link className="btn btn-primary btn-lg" href="/try">
+                Watch an agent shop
+                <span className="btn-arrow" aria-hidden="true">
+                  <ArrowRight size={17} />
+                  <ArrowRight size={17} />
+                </span>
+              </Link>
+            </Magnetic>
+            <Link className="btn btn-lg" href="/connect">
+              Connect an agent
+            </Link>
+          </motion.div>
+        </div>
+        <div className="bh-figure">
+          {s && (
+            <BridgeDiagram
+              counts={Object.fromEntries(s.by_protocol.map((r) => [r.protocol, r.orders]))}
+              stopped={t?.blocked ?? 0}
+              paid={t?.paid_orders ?? 0}
+            />
+          )}
+        </div>
+      </section>
 
       <AnimatePresence>
         {attention > 0 && (
-          <motion.div className="attention-banner" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
+          <motion.div className="attention-banner" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ delay: 0.6 }}>
             <span className="attention-icon">
-              <Bell size={18} />
+              <Bell size={17} />
             </span>
             <div>
               <strong>
-                {attention} order{attention === 1 ? '' : 's'} waiting on a decision
+                {attention} order{attention === 1 ? ' is' : 's are'} waiting on a decision
               </strong>
               <span>
-                {t?.in_review ?? 0} for you to review · {t?.pending_approval ?? 0} waiting for the shopper
+                {t?.in_review ?? 0} for you to review · {t?.pending_approval ?? 0} for the shopper to approve
               </span>
             </div>
-            <Link className="btn btn-soft" href="/attention">
-              Review now <ArrowRight size={16} />
+            <Link className="btn btn-sm" href="/attention">
+              Review now <ArrowRight size={15} />
             </Link>
           </motion.div>
         )}
@@ -67,51 +113,48 @@ export default function HomePage() {
 
       <GettingStarted />
 
-      <Reveal className="kpis">
-        <Kpi icon={Wallet} tone="accent" label="Money earned" value={t ? <AnimatedNumber value={t.paid_volume_paise} format={rupees} /> : '—'} foot={t ? `${t.paid_orders} paid orders` : ''} />
-        <Kpi
-          icon={Zap}
-          label={<Term tip={GLOSSARY.autoRate}>Handled automatically</Term>}
-          value={t ? <AnimatedNumber value={autoRate} format={percent} /> : '—'}
-          foot="No human needed"
-        />
-        <Kpi
-          icon={Bell}
-          tone={attention > 0 ? 'warn' : undefined}
-          label="Waiting on someone"
-          value={t ? <AnimatedNumber value={attention} /> : '—'}
-          foot={<Link href="/attention">See what’s waiting →</Link>}
-        />
-        <Kpi
-          icon={ShieldCheck}
-          tone="bad"
-          label={<Term tip="Orders blocked by a spending rule or rejected after review. That money never left the shopper’s account.">Spending stopped</Term>}
-          value={t ? <AnimatedNumber value={t.protected_paise} format={rupees} /> : '—'}
-          foot={t ? `${t.blocked} orders blocked by rules` : ''}
-        />
+      {/* ── 2. Money, in one card ─────────────────────────────────────── */}
+      <Reveal className="overview-wrap">
+        <motion.section className="card overview" variants={{ hidden: { opacity: 0, y: 16 }, show: { opacity: 1, y: 0, transition: { duration: 0.6, ease } } }}>
+          <div className="ov-main">
+            <span className="stat-label">Money earned</span>
+            <strong className="stat-hero">{t ? <RollingNumber value={t.paid_volume_paise} format={rupees} /> : '—'}</strong>
+            <span className="stat-foot">{t ? `From ${t.paid_orders} paid orders. The line shows the last 14 days; hover it for each day.` : ''}</span>
+            <div className="ov-chart">
+              {s ? (
+                <AreaChart
+                  height={150}
+                  points={s.daily.map((d) => ({
+                    label: new Date(d.day).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
+                    value: d.paid_volume_paise,
+                    sub: `${d.orders} order${d.orders === 1 ? '' : 's'}`,
+                  }))}
+                />
+              ) : (
+                <Skeleton rows={3} />
+              )}
+            </div>
+          </div>
+          <div className="ov-side">
+            <div className="ov-stat">
+              <span className="stat-label">
+                <Term tip={GLOSSARY.autoRate}>Handled automatically</Term>
+              </span>
+              <strong className="stat-big">{t ? <RollingNumber value={autoRate} format={percent} /> : '—'}</strong>
+              <span className="stat-foot">Bought within the shopper’s rules, with no one stepping in.</span>
+            </div>
+            <div className="ov-stat">
+              <span className="stat-label">
+                <Term tip="Orders blocked by a spending rule or rejected after review. That money never left the shopper’s account.">Spending stopped</Term>
+              </span>
+              <strong className="stat-big stat-bad">{t ? <RollingNumber value={t.protected_paise} format={rupees} /> : '—'}</strong>
+              <span className="stat-foot">{t ? `${t.blocked} order${t.blocked === 1 ? '' : 's'} blocked by the shopper’s rules.` : ''}</span>
+            </div>
+          </div>
+        </motion.section>
       </Reveal>
 
-      <Reveal className="grid-main">
-        <Card title="How every agent order works" subtitle="Each order passes through the same four steps, whichever AI sent it.">
-          <Pipeline />
-        </Card>
-        <Card title="How orders were decided" subtitle="Since you started">
-          {s ? (
-            <Donut
-              center={{ value: String(t?.orders ?? 0), label: 'orders' }}
-              segments={[
-                { label: 'Bought automatically', value: outcome('approve'), color: 'var(--good)' },
-                { label: 'Asked the shopper', value: outcome('needs_approval'), color: 'var(--warn)' },
-                { label: 'Flagged for review', value: outcome('review'), color: 'var(--info)' },
-                { label: 'Blocked', value: outcome('block'), color: 'var(--bad)' },
-              ]}
-            />
-          ) : (
-            <Skeleton rows={5} />
-          )}
-        </Card>
-      </Reveal>
-
+      {/* ── 3. What just happened, and how it was decided ─────────────── */}
       <Reveal className="grid-main">
         <Card
           title={
@@ -119,7 +162,7 @@ export default function HomePage() {
               <span className="pulse-dot" /> Live activity
             </span>
           }
-          subtitle="New orders appear here the moment an agent places them."
+          subtitle="New orders slide in the moment an agent places them."
           action={
             <Link className="btn btn-ghost btn-sm" href="/orders">
               All orders <ArrowRight size={14} />
@@ -138,21 +181,32 @@ export default function HomePage() {
           ) : (
             <ul className="activity">
               <AnimatePresence initial={false}>
-                {recent.data.orders.map((o) => (
-                  <motion.li key={o.id} layout initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0 }} transition={{ duration: 0.35 }}>
-                    <Link href={`/orders/${o.id}`} className="activity-row">
-                      <AgentAvatar protocol={o.protocol} />
-                      <span className="activity-main">
-                        <strong>
-                          {o.agent_name} ordered {o.item_count} item{o.item_count === 1 ? '' : 's'} · {formatPaise(o.total_paise)}
-                        </strong>
-                        <small>{o.summary}</small>
-                      </span>
-                      <span className="activity-side">
-                        <StatusPill status={o.status} size="sm" />
-                        <small>{timeAgo(o.created_at)}</small>
-                      </span>
-                    </Link>
+                {recent.data.orders.map((o, i) => (
+                  <motion.li
+                    key={o.id}
+                    layout
+                    initial={{ opacity: 0, height: 0, backgroundColor: 'var(--accent-wash)' }}
+                    animate={{ opacity: 1, height: 'auto', backgroundColor: 'rgba(0,0,0,0)' }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.45, backgroundColor: { duration: 2.4, delay: 0.3 } }}
+                  >
+                    <motion.div initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.25 + i * 0.05, duration: 0.4, ease }}>
+                      <Link href={`/orders/${o.id}`} className="activity-row">
+                        <AgentAvatar protocol={o.protocol} />
+                        <span className="activity-main">
+                          <strong>
+                            {o.agent_name} · <span className="tabular">{formatPaise(o.total_paise)}</span>
+                          </strong>
+                          <small>
+                            {o.item_count} item{o.item_count === 1 ? '' : 's'} · {o.summary}
+                          </small>
+                        </span>
+                        <span className="activity-side">
+                          <StatusPill status={o.status} size="sm" />
+                          <small>{timeAgo(o.created_at)}</small>
+                        </span>
+                      </Link>
+                    </motion.div>
                   </motion.li>
                 ))}
               </AnimatePresence>
@@ -160,75 +214,75 @@ export default function HomePage() {
           )}
         </Card>
 
-        <div className="stack">
-          <Card title="Money earned, last 14 days">
-            {s ? (
-              <AreaChart
-                points={s.daily.map((d) => ({
-                  label: new Date(d.day).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
-                  value: d.paid_volume_paise,
-                  sub: `${d.orders} orders`,
-                }))}
-              />
-            ) : (
-              <Skeleton rows={4} />
-            )}
-          </Card>
-          <Card title={<Term tip={GLOSSARY.protocols}>Where orders come from</Term>}>
-            {s ? (
-              <ul className="channels">
-                {(['mcp', 'acp', 'ap2'] as const).map((p) => {
-                  const row = s.by_protocol.find((r) => r.protocol === p);
-                  const share = t && t.orders ? ((row?.orders ?? 0) / t.orders) * 100 : 0;
-                  return (
-                    <li key={p}>
-                      <AgentAvatar protocol={p} size={32} />
-                      <span className="channel-main">
-                        <span className="row-between">
-                          <strong>{PROTOCOL_META[p].agent}</strong>
-                          <small>{row?.orders ?? 0} orders</small>
-                        </span>
-                        <span className={`bar bar-${p}`}>
-                          <motion.span initial={{ width: 0 }} animate={{ width: `${share}%` }} transition={{ duration: 0.9 }} />
-                        </span>
+        <Card title="How orders were decided" subtitle="Hover a slice to see its share.">
+          {s ? (
+            <Donut
+              center={{ value: String(t?.orders ?? 0), label: 'orders' }}
+              segments={[
+                { label: 'Bought automatically', hint: 'Inside the rules', value: outcome('approve'), color: 'var(--good)' },
+                { label: 'Asked the shopper', hint: 'Needed a yes first', value: outcome('needs_approval'), color: 'var(--warn)' },
+                { label: 'Flagged for you', hint: 'Looked risky', value: outcome('review'), color: 'var(--info)' },
+                { label: 'Blocked', hint: 'Broke a rule', value: outcome('block'), color: 'var(--bad)' },
+              ]}
+            />
+          ) : (
+            <Skeleton rows={5} />
+          )}
+        </Card>
+      </Reveal>
+
+      {/* ── 4. Quieter context ───────────────────────────────────────── */}
+      <Reveal className="grid-main">
+        <Card title="How every agent order works" subtitle="The same four steps, whichever AI sent it.">
+          <Pipeline />
+        </Card>
+        <Card title={<Term tip={GLOSSARY.protocols}>Where orders come from</Term>}>
+          {s ? (
+            <ul className="channels">
+              {(['mcp', 'acp', 'ap2'] as const).map((p, i) => {
+                const row = s.by_protocol.find((r) => r.protocol === p);
+                const share = t && t.orders ? ((row?.orders ?? 0) / t.orders) * 100 : 0;
+                return (
+                  <li key={p}>
+                    <AgentAvatar protocol={p} size={30} />
+                    <span className="channel-main">
+                      <span className="row-between">
+                        <strong>{PROTOCOL_META[p].agent}</strong>
+                        <small className="tabular">{row?.orders ?? 0} orders</small>
                       </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <Skeleton />
-            )}
-          </Card>
+                      <span className={`bar bar-${p}`}>
+                        <motion.span initial={{ width: 0 }} animate={{ width: `${share}%` }} transition={{ duration: 1.1, delay: 0.3 + i * 0.12, ease }} />
+                      </span>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <Skeleton />
+          )}
           {s && s.low_stock.length > 0 && (
-            <Card title={<span className="row-inline"><Boxes size={17} /> Running low</span>} action={<Link className="btn btn-ghost btn-sm" href="/products">Restock</Link>}>
+            <div className="low-stock-block">
+              <div className="row-between">
+                <span className="stat-label row-inline">
+                  <Boxes size={14} /> Running low
+                </span>
+                <Link className="link-quiet" href="/products">
+                  Restock →
+                </Link>
+              </div>
               <ul className="low-stock">
-                {s.low_stock.map((p) => (
+                {s.low_stock.slice(0, 3).map((p) => (
                   <li key={p.id}>
                     <span>{p.name}</span>
                     <b className={p.stock < 5 ? 'text-bad' : 'text-warn'}>{p.stock} left</b>
                   </li>
                 ))}
               </ul>
-            </Card>
+            </div>
           )}
-        </div>
+        </Card>
       </Reveal>
     </>
-  );
-}
-
-function Kpi({ icon: Icon, label, value, foot, tone }: { icon: typeof TrendingUp; label: React.ReactNode; value: React.ReactNode; foot: React.ReactNode; tone?: 'accent' | 'warn' | 'bad' }) {
-  return (
-    <motion.article className={`kpi ${tone ? `kpi-${tone}` : ''}`} variants={{ hidden: { opacity: 0, y: 14 }, show: { opacity: 1, y: 0 } }} whileHover={{ y: -3 }}>
-      <div className="kpi-top">
-        <span className="kpi-icon">
-          <Icon size={18} strokeWidth={2.2} />
-        </span>
-        <span className="kpi-label">{label}</span>
-      </div>
-      <strong className="kpi-value">{value}</strong>
-      <span className="kpi-foot">{foot}</span>
-    </motion.article>
   );
 }

@@ -9,6 +9,7 @@ import { DecisionChecklist } from '@/components/ui';
 import { ApiError, request } from '@/lib/api';
 import { formatDateTime, formatPaise, titleCase, type OrderStatus } from '@/lib/format';
 import type { OrderItem, PolicyDecision, Protocol } from '@/lib/types';
+import { LogoMark } from '@/components/Logo';
 
 interface ShopperOrder {
   id: string;
@@ -79,19 +80,14 @@ export default function ShopperOrderPage({ params, searchParams }: { params: Pro
       name: 'Northstar Essentials',
       description: `Order ${order.id}`,
       handler: (resp: Record<string, string>) => void act('pay', 'pay/razorpay', resp),
-      theme: { color: '#1f6b52' },
+      theme: { color: '#14201a' },
     }).open();
   };
 
   return (
     <div className="shop">
       <header className="shop-brand">
-        <span className="brand-mark" aria-hidden="true">
-          <span />
-          <span />
-          <span />
-          <span />
-        </span>
+        <LogoMark size={30} animated={false} />
         <b>Northstar Essentials</b>
         <span className="shop-secure">
           <Lock size={13} /> Secured by AgentBridge
