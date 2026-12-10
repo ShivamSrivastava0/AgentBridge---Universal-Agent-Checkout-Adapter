@@ -274,7 +274,7 @@ export async function placeOrder(ctx: AppContext, input: PlaceOrderInput): Promi
     throw err;
   }
 
-  ctx.events.publish({ type: 'order.created', order_id: orderId, protocol: input.protocol, status: decision.outcome });
+  await ctx.events.publish({ type: 'order.created', order_id: orderId, protocol: input.protocol, status: decision.outcome });
   logger.info({ orderId, outcome: decision.outcome, agent: input.agent.id }, 'checkout: order placed');
 
   if (decision.outcome === 'approve') {
@@ -320,7 +320,7 @@ async function authorizeOrder(
     });
     await recordEvent(q, orderId, 'cart_mandate.issued', actor, { jti, authorized_by: authorizedBy, payment_ref: payment.ref });
   });
-  ctx.events.publish({ type: 'order.updated', order_id: orderId, status: 'awaiting_payment' });
+  await ctx.events.publish({ type: 'order.updated', order_id: orderId, status: 'awaiting_payment' });
 }
 
 // ─── Human decisions ───────────────────────────────────────────────────────
@@ -364,7 +364,7 @@ export async function reviewOrder(
       `UPDATE orders SET status = 'pending_approval', approval_expires_at = now() + make_interval(mins => $2), updated_at = now() WHERE id = $1`,
       [orderId, ctx.approvalTtlMinutes],
     );
-    ctx.events.publish({ type: 'order.updated', order_id: orderId, status: 'pending_approval' });
+    await ctx.events.publish({ type: 'order.updated', order_id: orderId, status: 'pending_approval' });
     return;
   }
   // Mandate covered everything except the risk flag: proceed as an auto-approved order.
@@ -399,7 +399,7 @@ async function terminate(
     await setStatus(q, orderId, to, { approval_expires_at: null });
     await recordEvent(q, orderId, eventType, actor, data);
   });
-  ctx.events.publish({ type: 'order.updated', order_id: orderId, status: to });
+  await ctx.events.publish({ type: 'order.updated', order_id: orderId, status: to });
 }
 
 /** Expire approvals nobody acted on and release their stock. Run periodically. */
@@ -457,7 +457,7 @@ export async function settleOrder(
     await recordEvent(q, orderId, 'payment.captured', actor, { provider: payment.provider, payment_id: payment.paymentId, jti });
     return { ...order, status: 'paid' as const };
   });
-  ctx.events.publish({ type: 'order.updated', order_id: orderId, status: 'paid' });
+  await ctx.events.publish({ type: 'order.updated', order_id: orderId, status: 'paid' });
   return settled;
 }
 

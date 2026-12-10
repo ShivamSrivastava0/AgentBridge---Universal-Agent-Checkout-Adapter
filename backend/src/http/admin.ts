@@ -7,7 +7,7 @@ import { listAgents } from '../services/agents.js';
 import { searchProducts } from '../services/catalog.js';
 import { buildEvidencePack, signEvidencePack } from '../services/evidence.js';
 import { CreateMandateInput, createMandate, listMandates, revokeMandate } from '../services/mandates.js';
-import { getOrderEvents, getOrderWithItems, orderLink, reviewOrder } from '../services/orders.js';
+import { expireStaleOrders, getOrderEvents, getOrderWithItems, orderLink, reviewOrder } from '../services/orders.js';
 import { getStats } from '../services/stats.js';
 import { inspectToken } from '../trust/mandates.js';
 import { parse, requireAdmin } from './middleware.js';
@@ -115,7 +115,7 @@ export function adminRouter(ctx: AppContext): Router {
       params,
     );
     if (!p) throw notFound('Product');
-    ctx.events.publish({ type: 'product.updated', data: { product_id: req.params.id } });
+    await ctx.events.publish({ type: 'product.updated', data: { product_id: req.params.id } });
     res.json(p);
   });
 
@@ -126,7 +126,7 @@ export function adminRouter(ctx: AppContext): Router {
   r.post('/mandates', async (req, res) => {
     const body = parse(CreateMandateInput, req.body);
     const mandate = await createMandate(ctx, body);
-    ctx.events.publish({ type: 'mandate.created', data: { mandate_id: mandate.id } });
+    await ctx.events.publish({ type: 'mandate.created', data: { mandate_id: mandate.id } });
     res.status(201).json(mandate);
   });
 
@@ -138,22 +138,19 @@ export function adminRouter(ctx: AppContext): Router {
     res.json({ agents: await listAgents(ctx.db) });
   });
 
-  /** Live event stream (Server-Sent Events) for the console. */
-  r.get('/events', (req, res) => {
-    res.set({
-      'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache, no-transform',
-      Connection: 'keep-alive',
-      'X-Accel-Buffering': 'no',
-    });
-    res.flushHeaders();
-    res.write(`event: ready\ndata: {}\n\n`);
-    const unsubscribe = ctx.events.subscribe((e) => res.write(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`));
-    const heartbeat = setInterval(() => res.write(`: ping\n\n`), 20_000);
-    req.on('close', () => {
-      clearInterval(heartbeat);
-      unsubscribe();
-    });
+  /**
+   * Live change feed. The console polls with the last cursor it saw and gets
+   * every event recorded since, from whichever instance answers. Polling also
+   * drives approval expiry, because serverless instances have no background timers.
+   */
+  let lastSweep = 0;
+  r.get('/feed', async (req, res) => {
+    const { after } = parse(z.object({ after: z.coerce.number().int().min(0).optional() }), req.query);
+    if (Date.now() - lastSweep > 60_000) {
+      lastSweep = Date.now();
+      await expireStaleOrders(ctx).catch(() => undefined);
+    }
+    res.set('Cache-Control', 'no-store').json(await ctx.events.since(after ?? null));
   });
 
   return r;

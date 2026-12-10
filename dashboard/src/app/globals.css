@@ -988,3 +988,8 @@ body { letter-spacing: -.005em; }
 .ev-foot { margin-top: -6px; color: var(--muted); font-family: var(--font-geist-mono), monospace; font-size: 11px; text-align: center; }
 .evidence .disclosure { margin-top: 0; }
 .ev-narrative { display: grid; gap: 8px; padding-left: 18px; list-style: decimal; color: var(--text-2); font-size: 13.5px; line-height: 1.55; }
+
+/* Login */
+.login-title { font-size: 26px; font-weight: 720; letter-spacing: -.6px; }
+.link-btn { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+.link-btn:hover { text-decoration: underline; }

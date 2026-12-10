@@ -1,5 +1,5 @@
 /** Drops all tables and re-runs migrations + demo seed. Refuses to run in production. */
-import { createContext, seed } from '../app.js';
+import { createContext, seed } from '../bootstrap.js';
 import { env } from '../config/env.js';
 import { createDatabase } from '../db/client.js';
 

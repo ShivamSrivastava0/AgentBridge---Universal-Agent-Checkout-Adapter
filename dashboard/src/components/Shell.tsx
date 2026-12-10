@@ -177,12 +177,34 @@ function Brand() {
 }
 
 function StatusCard({ live, mode }: { live: string; mode?: string }) {
+  const [me, setMe] = useState<{ name: string; email: string; role: string } | null>(null);
+  useEffect(() => {
+    fetch('/api/auth/me')
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setMe)
+      .catch(() => undefined);
+  }, []);
   return (
     <div className="status-card">
       <span className={`live-dot live-${live}`} />
       <span>
         <strong>{live === 'live' ? 'Connected' : live === 'connecting' ? 'Connecting…' : 'API offline'}</strong>
         <small>{mode === 'razorpay' ? 'Razorpay test mode' : 'Test payments (simulated)'}</small>
+        {me && (
+          <small>
+            {me.name} ·{' '}
+            <button
+              type="button"
+              className="link-btn"
+              onClick={async () => {
+                await fetch('/api/auth/logout', { method: 'POST' });
+                window.location.href = '/login';
+              }}
+            >
+              Sign out
+            </button>
+          </small>
+        )}
       </span>
     </div>
   );

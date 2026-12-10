@@ -61,8 +61,9 @@ On top of that: **new items** (never bought by this household) always need appro
 - **Idempotency.** Each agent's `idempotency_key` is unique per agent, ACP sessions complete once, and webhooks are de-duplicated by event id.
 - **Verified payments.** Razorpay checkout signatures and webhook HMACs are checked over the raw body with constant-time comparison.
 - **Auditability.** An append-only `order_events` log records every step, and each policy decision is stored with the full rule trace.
+- **Dispute evidence packs.** One click exports a signed JSON pack per order: the mandates and their signature checks, the recomputed cart hash, every rule result, the timeline and the public keys needed to re-verify it. Any edit to the pack breaks its detached ES256 signature.
 - **Secrets stay server-side.** The console talks to the API through a Next.js server proxy that adds the admin key, so the browser never sees admin or agent keys.
-- **Tests.** 30 Vitest tests run against a real (in-memory) Postgres. They cover the policy engine, all three protocols, tampering, replay, concurrent budget spend, review, expiry and webhooks.
+- **Tests.** 38 Vitest tests run against a real (in-memory) Postgres. They cover the policy engine, all three protocols, tampering, replay, concurrent budget spend, review, expiry, webhooks, evidence packs and the change feed.
 
 ## Run it locally
 
@@ -122,21 +123,38 @@ cd backend && npm test
 | `POST /webhooks/razorpay` | HMAC signature | Payment confirmation |
 | `/admin/*` | admin key | Merchant console API, including the live SSE stream at `/admin/events` |
 
-## Configuration and deployment
+## Console login
 
-Copy `backend/.env.example` and `dashboard/.env.example`. For production:
+| Account | Password | Can do |
+|---|---|---|
+| `owner@northstar.demo` | `agentbridge-demo` | Everything: approve or reject reviews, issue or revoke rules, edit products |
+| `analyst@northstar.demo` | `agentbridge-demo` | Read-only. The role is enforced server-side in the console's API proxy |
 
-- Set `DATABASE_URL` (e.g. Neon Postgres). Migrations run on start.
-- Set `ADMIN_API_KEY` and `APP_SECRET`, and set `MANDATE_SIGNING_JWK` from `npm run keys:generate`. The API refuses to start in production without them.
-- Add Razorpay **test** keys to switch from simulated payments to real Checkout. Point the webhook at `/webhooks/razorpay`.
-- Set `ENABLE_PLAYGROUND=false` on the console if it shouldn't act as demo agents.
+Sessions are HS256-signed, HttpOnly cookies, checked in Next.js `proxy.ts`. Shopper pages (`/o/...`) stay public: they're authorised by per-order capability tokens instead. Override the passwords with `OWNER_PASSWORD` / `ANALYST_PASSWORD`.
 
-The API is a plain Node service (`npm run build && npm start`), so Render, Railway or Fly all work. The console deploys to Vercel.
+## Deploying (Vercel + Neon Postgres)
+
+The API runs on Vercel Functions: `backend/src/index.ts` default-exports the Express app, and `src/local.ts` is the long-running local server. The design is serverless-safe:
+
+- **Live updates** come from a cursor-based change feed (`GET /admin/feed?after=<id>` over an `activity_log` table), not an in-memory SSE stream. Any instance can answer any poll.
+- **Cold starts** take a Postgres advisory lock around migrations, and the demo seed is claimed once.
+- **Approval expiry** is driven by the feed poll, because serverless has no background timers.
+
+Steps:
+
+1. Vercel → **Add New → Project** → import this GitHub repo, **Root Directory `backend`** (framework: Express).
+2. On that project: **Storage → Neon → Create** (free). This sets `DATABASE_URL`.
+3. Add env vars: `ADMIN_API_KEY`, `APP_SECRET` (random 32+ chars), `MANDATE_SIGNING_JWK` (from `npm run keys:generate`), `PUBLIC_API_URL`, `PUBLIC_APP_URL`, `CORS_ORIGINS`. Then deploy.
+4. Import the repo again with **Root Directory `dashboard`** (Next.js). Set `AGENTBRIDGE_API_URL` (the API URL), the same `ADMIN_API_KEY`, `SESSION_SECRET`, and optionally `OWNER_PASSWORD` / `ANALYST_PASSWORD`. Deploy.
+
+Production refuses to start without `DATABASE_URL`, `ADMIN_API_KEY`, `APP_SECRET` and `MANDATE_SIGNING_JWK`. `ALLOW_EPHEMERAL_DB=true` runs an in-memory demo database instead, which resets on cold start. Add Razorpay **test** keys to switch from simulated payments to real Checkout, with the webhook pointed at `/webhooks/razorpay`.
 
 ## Roadmap
 
-- Merchant authentication and multi-merchant tenancy (the schema is already keyed by `merchant_id`)
-- Tokenised recurring payments (Razorpay mandates) so approved orders can be captured without the user present in live mode
-- Per-agent API key management in the console
-- Third-party mandate issuers via remote JWKS
-- Merchant catalog import (CSV / Razorpay catalog sync)
+- **Shopper-held keys:** shoppers sign spending rules on their own device (WebAuthn passkeys), so the merchant can only verify, never issue.
+- **A live Claude agent inside "Try it live"**, using the store's MCP tools.
+- **A shopper ledger** ("what did my agent buy?") with pause and revoke.
+- **Verified-agent badges** via Web Bot Auth (Visa TAP, Mastercard Agent Pay signatures).
+- **Intent echo and category-jump anomaly checks** against prompt-injected agents.
+- **A UCP (Google) adapter.**
+- **Tokenised recurring payments,** so approved orders capture without the user present in live mode.
